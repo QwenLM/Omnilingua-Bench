@@ -411,11 +411,12 @@ def main():
                     continue
                 if rec.get("score") != INVALID:
                     done[rec["id"]] = rec
-        print(f"resume: {len(done)} cases already scored, skipping them", file=sys.stderr)
+        print(f"resume: loaded {len(done)} scored cases", file=sys.stderr)
 
     # Pair each sample with its prediction (by unified id, else by the legacy `fr:10`
     # id so pre-migration prediction files still work); skip samples with none or already done.
     to_score = []
+    per_case = []
     missing, matched_legacy = 0, 0
     matched_ids = set()
     for s in samples:
@@ -432,6 +433,7 @@ def main():
             continue
         matched_ids.add(sid)
         if sid in done:
+            per_case.append(done[sid])
             continue
         to_score.append((s, text))
     if missing:
@@ -450,7 +452,6 @@ def main():
     # rule-based checks locally and makes its own judge calls (see score_one_sample).
     # Every completed case is checkpointed to --per-case-out immediately, so an
     # interrupted run can be resumed and partial results can be inspected at any time.
-    per_case = list(done.values())
     n_judge = sum(1 for s, _ in to_score for iid in s["instruction_id"]
                   if iid.startswith(JUDGE_PREFIXES))
     if judge is not None and n_judge:
@@ -494,8 +495,10 @@ def main():
         json.dump(results, fh, ensure_ascii=False, indent=2)
     # Rewrite the checkpoint cleanly (one line per id) now that scoring is complete.
     if args.per_case_out:
+        # Keep valid cases outside this run's selection for future resumes.
+        done.update((c["id"], c) for c in per_case)
         with open(args.per_case_out, "w", encoding="utf-8") as fh:
-            for c in per_case:
+            for c in done.values():
                 fh.write(json.dumps(c, ensure_ascii=False) + "\n")
 
     o = results["overall"]
