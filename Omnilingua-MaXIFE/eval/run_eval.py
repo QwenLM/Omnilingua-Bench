@@ -234,6 +234,10 @@ def build_case(sample, response, judge, skip_judge):
     slot awaiting a judge call) and judge_tasks is a list of (instr_index, prompt). The
     caller runs the judge calls (see score_one_sample).
     """
+    # A blank prediction is a wrong answer, even for constraints that can
+    # be satisfied vacuously (e.g. a word limit or a forbidden keyword).
+    if not response.strip():
+        return [0.0] * len(sample["instruction_id"]), []
     lang = sample["language"]
     scores = []
     judge_tasks = []   # (index, prompt)
